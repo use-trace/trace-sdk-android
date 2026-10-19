@@ -5,14 +5,39 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * What an opening link becomes in an `APP_OPEN`: the link with its query kept, the fragment dropped and `tref` taken
- * out, the five utm values in fields of their own, and `tref` as the journey reference. Plain JVM tests: no Android
+ * What an opening link becomes in an `APP_OPEN`: the link's scheme, host and path with only its campaign parameters (the
+ * fragment and every other parameter, `tref` included, are dropped on the device), the five utm values in fields of their own, and `tref` as the journey reference. Plain JVM tests: no Android
  * class is involved in the parsing.
  */
 class OpeningLinkTest {
 
     @Test
-    fun `the query is kept, so click ids stay in the link, and the campaign is read out of it`() {
+    fun `a reset token and an email in the query are not sent`() {
+        val link = OpeningLink.parse(
+            "myapp://reset?token=not_a_real_token&email=person%40example.test&utm_source=newsletter#key=not_a_real_key",
+        )
+
+        assertEquals("myapp://reset?utm_source=newsletter", link.urlFull)
+    }
+
+    @Test
+    fun `a link with no campaign parameter has no query left`() {
+        assertEquals("myapp://reset", OpeningLink.parse("myapp://reset?token=not_a_real_token&email=a%40b.test").urlFull)
+    }
+
+    @Test
+    fun `a gclid and a utm tag both stay, and every named click id is kept`() {
+        assertEquals(
+            "myapp://x?utm_source=google&gclid=gclid_placeholder_1",
+            OpeningLink.parse("myapp://x?other=1&utm_source=google&gclid=gclid_placeholder_1&gclid_extra=2").urlFull,
+        )
+        for (id in listOf("gbraid", "wbraid", "fbclid", "msclkid", "ttclid", "li_fat_id")) {
+            assertEquals("myapp://x?$id=v1", OpeningLink.parse("myapp://x?junk=1&$id=v1").urlFull)
+        }
+    }
+
+    @Test
+    fun `campaign parameters and click ids stay in the link, and the campaign is read out of it`() {
         val link = OpeningLink.parse(
             "myapp://shop/42?utm_source=newsletter&utm_medium=email&utm_campaign=spring%20sale&utm_term=boots" +
                 "&utm_content=hero&gclid=gclid_placeholder_1&fbclid=fbclid_placeholder_1",

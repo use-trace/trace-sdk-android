@@ -183,15 +183,15 @@ Nothing to call. The SDK sends `APP_OPEN`:
   website too;
 - when an activity shows an intent with data it has not shown before, which is a link opening the app.
 
-A launch by a link is one open, not two. The open carries the link: `url_full` is the link with its query kept, so a
-click id (`gclid`, `fbclid` and the rest) travels in it, its fragment dropped and any `tref` parameter removed; the
+A launch by a link is one open, not two. The open carries the link: `url_full` is the link's scheme, host and path
+with only its campaign parameters (the five `utm_` tags and the click ids `gclid`, `gbraid`, `wbraid`, `fbclid`,
+`msclkid`, `ttclid` and `li_fat_id`); the
 five `utm_` values are also sent as fields of their own; and `tref`, which Trace's linked sites add to a link from
 your website into the app, is sent as `journey_ref`, which is what joins the app visit to the website one. An open
 without a link sends none of those, and Trace records it as direct.
 
-**Everything after the `?` in a link you open the app with is sent.** Do not put a token, an email address or anything
-else personal in the query of a link that opens your app: use a path or a short lived code your app exchanges. The
-fragment is never sent.
+Only the campaign parameters leave the device: every other parameter of the link, and its fragment, is dropped on the
+device before anything is held or sent.
 
 The SDK sees the intent your activity reports through `getIntent()`. A link that arrives in `onNewIntent` is seen
 when you call `setIntent` with it, which is what the platform's own documentation advises. Without it that open is
@@ -278,7 +278,7 @@ also asks Trace whether the site is consent gated, which carries nothing about t
 | --- | --- |
 | The install id, a random value minted on the grant | `InstallId.kt` |
 | What happened: a first open, an app open, a screen view, a purchase or another conversion, and when | `Event.kt`, `Trace.kt`, `Lifecycle.kt` |
-| For an app open: the link that opened the app, with its query (a click id and the campaign among them) and without its fragment, the campaign again in `utm_` fields, and the website journey reference from the link. For a screen view: the screen's name, from the activity's class or from `Trace.screen`. Nothing on the screen | `Lifecycle.kt`, `Event.kt` |
+| For an app open: the link that opened the app, its scheme, host and path with only its campaign parameters and click ids, the campaign again in `utm_` fields, and the website journey reference from the link. For a screen view: the screen's name, from the activity's class or from `Trace.screen`. Nothing on the screen | `Lifecycle.kt`, `Event.kt` |
 | The Play Store install referrer, with the first open only: the campaign text the Play Store recorded for the install | `InstallReferrer.kt`, `Trace.kt` |
 | The consent answers, with the install id, that this is Android and whether this is the install's first answer, and the consent state of each event | `Transport.kt`, `ConsentGate.kt` |
 | Your app's version, and that this is an Android app from Google Play | `Trace.kt`, `Event.kt` |

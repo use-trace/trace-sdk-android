@@ -35,8 +35,8 @@ than names or emails.
 
 It does **not** do taps or other automatically collected events, session tracking of its own, funnels or crash
 reporting. An open is an event, not a session: the server decides what a session is. A screen is its name and nothing
-on it: never a view's text, a tap, or anything the person typed. `APP_OPEN` carries the opening link's query (a click
-id and the utm tags travel in it) with the fragment and `tref` removed, and `tref` as `journey_ref`; the Play referrer's
+on it: never a view's text, a tap, or anything the person typed. `APP_OPEN` carries the opening link's scheme, host and path with only the utm tags and ad click ids of its query (every
+other parameter and the fragment are dropped on the device), and `tref` as `journey_ref`; the Play referrer's
 `tref` is also sent as `journey_ref` on `FIRST_OPEN`. That is the only reading inside either string.
 
 ## Things the server cannot do for us

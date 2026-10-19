@@ -13,9 +13,11 @@ import java.util.WeakHashMap
 /**
  * What an `APP_OPEN` takes from the link that opened the app.
  *
- * [urlFull] is the link with its query kept (so a click id travels in it), its fragment dropped and any `tref`
- * parameter removed, because `tref` goes in [journeyRef] instead. The five utm values are also read out of the query
- * into fields of their own, which is where the server looks for them.
+ * [urlFull] is the link's scheme, host and path with only the campaign parameters of its query
+ * ([CAMPAIGN_PARAMETERS]: the five utm tags and the ad click ids). Every other parameter, `tref` among them, and the
+ * fragment are dropped here on the device, before anything is held or sent, because a link that opens an app can
+ * carry a token or an email. `tref` goes in [journeyRef] instead. The five utm values are also read out into fields
+ * of their own, which is where the server looks for them.
  */
 internal data class OpeningLink(
     val urlFull: String,
@@ -32,6 +34,12 @@ internal data class OpeningLink(
 
     internal companion object {
 
+        /** The only query parameters of an opening link that leave the device, in `url_full`. */
+        internal val CAMPAIGN_PARAMETERS: Set<String> = setOf(
+            "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+            "gclid", "gbraid", "wbraid", "fbclid", "msclkid", "ttclid", "li_fat_id",
+        )
+
         internal fun parse(uri: String): OpeningLink {
             val withoutFragment = uri.substringBefore('#')
             val queryAt = withoutFragment.indexOf('?')
@@ -39,7 +47,7 @@ internal data class OpeningLink(
 
             val base = withoutFragment.substring(0, queryAt)
             val pairs = withoutFragment.substring(queryAt + 1).split('&').filter { it.isNotEmpty() }
-            val kept = pairs.filter { it.substringBefore('=') != "tref" }
+            val kept = pairs.filter { it.substringBefore('=') in CAMPAIGN_PARAMETERS }
             return OpeningLink(
                 urlFull = if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}",
                 utmSource = valueOf(pairs, "utm_source"),

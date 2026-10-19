@@ -136,7 +136,7 @@ class LifecycleTest {
         resume(
             OrderConfirmedActivity::class.java,
             "myapp://shop/42?utm_source=newsletter&utm_medium=email&utm_campaign=spring&gclid=gclid_placeholder_1" +
-                "&tref=ref_placeholder_1#frag",
+                "&tref=ref_placeholder_1&token=not_a_real_token&email=person%40example.test#frag",
         )
         Trace.awaitIdle()
 

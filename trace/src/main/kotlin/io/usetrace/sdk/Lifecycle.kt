@@ -17,7 +17,7 @@ import java.util.WeakHashMap
  * ([CAMPAIGN_PARAMETERS]: the five utm tags and the ad click ids). Every other parameter, `tref` among them, and the
  * fragment are dropped here on the device, before anything is held or sent, because a link that opens an app can
  * carry a token or an email. `tref` goes in [journeyRef] instead. The five utm values are also read out into fields
- * of their own, which is where the server looks for them.
+ * of their own, which is where the server looks for them. A `user:password@` in the link's authority is dropped too.
  */
 internal data class OpeningLink(
     val urlFull: String,
@@ -43,9 +43,9 @@ internal data class OpeningLink(
         internal fun parse(uri: String): OpeningLink {
             val withoutFragment = uri.substringBefore('#')
             val queryAt = withoutFragment.indexOf('?')
-            if (queryAt < 0) return OpeningLink(withoutFragment)
+            if (queryAt < 0) return OpeningLink(withoutUserInfo(withoutFragment))
 
-            val base = withoutFragment.substring(0, queryAt)
+            val base = withoutUserInfo(withoutFragment.substring(0, queryAt))
             val pairs = withoutFragment.substring(queryAt + 1).split('&').filter { it.isNotEmpty() }
             val kept = pairs.filter { it.substringBefore('=') in CAMPAIGN_PARAMETERS }
             return OpeningLink(
@@ -57,6 +57,14 @@ internal data class OpeningLink(
                 utmContent = valueOf(pairs, "utm_content"),
                 journeyRef = valueOf(pairs, "tref"),
             )
+        }
+
+        /** `https://user:pw@host:8080/p` is `https://host:8080/p`: a name and password in a link are never sent. */
+        private fun withoutUserInfo(base: String): String {
+            val authorityAt = base.indexOf("://").takeIf { it >= 0 }?.plus(3) ?: return base
+            val authorityEnd = base.indexOf('/', authorityAt).takeIf { it >= 0 } ?: base.length
+            val at = base.substring(authorityAt, authorityEnd).lastIndexOf('@')
+            return if (at < 0) base else base.removeRange(authorityAt, authorityAt + at + 1)
         }
 
         /** The decoded value of the first parameter called [name] in a query string, or null when it has none. */

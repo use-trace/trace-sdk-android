@@ -21,6 +21,17 @@ class OpeningLinkTest {
     }
 
     @Test
+    fun `a user name and password in the link are not sent, and the port stays`() {
+        assertEquals(
+            "https://example.com/path?gclid=x",
+            OpeningLink.parse("https://user:pw@example.com/path?gclid=x").urlFull,
+        )
+        assertEquals("https://example.com:8443/path", OpeningLink.parse("https://user:pw@example.com:8443/path#f").urlFull)
+        assertEquals("https://example.com", OpeningLink.parse("https://user@example.com").urlFull)
+        assertEquals("https://example.com/a@b", OpeningLink.parse("https://example.com/a@b?token=t").urlFull)
+    }
+
+    @Test
     fun `a link with no campaign parameter has no query left`() {
         assertEquals("myapp://reset", OpeningLink.parse("myapp://reset?token=not_a_real_token&email=a%40b.test").urlFull)
     }

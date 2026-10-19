@@ -190,8 +190,8 @@ five `utm_` values are also sent as fields of their own; and `tref`, which Trace
 your website into the app, is sent as `journey_ref`, which is what joins the app visit to the website one. An open
 without a link sends none of those, and Trace records it as direct.
 
-Only the campaign parameters leave the device: every other parameter of the link, and its fragment, is dropped on the
-device before anything is held or sent.
+Only the campaign parameters leave the device: every other parameter of the link, its fragment and any user name and
+password in it are dropped on the device before anything is held or sent.
 
 The SDK sees the intent your activity reports through `getIntent()`. A link that arrives in `onNewIntent` is seen
 when you call `setIntent` with it, which is what the platform's own documentation advises. Without it that open is

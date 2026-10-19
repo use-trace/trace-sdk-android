@@ -1,5 +1,6 @@
 package io.usetrace.sdk
 
+import android.app.Application
 import android.content.Context
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -9,7 +10,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Trace for Android. This is the whole public surface: four members, and nothing a customer has to call in order.
+ * Trace for Android. This is the whole public surface: five members, and nothing a customer has to call in order.
  *
  * ```kotlin
  * class App : Application() {
@@ -22,11 +23,11 @@ import java.util.concurrent.atomic.AtomicReference
  * }
  * ```
  *
- * **It does four things.** It persists an install scoped anonymous key, sends `FIRST_OPEN` once with the Play Store
- * install referrer, sends conversions, and holds everything until the host app says what the person answered. It
- * does not do screen views, session tracking, automatically collected events, funnels or crash reporting, and it
- * never will: those are capabilities that have to be kept working across every future Android release, and this
- * SDK is deliberately not that.
+ * **It does six things.** It persists an install scoped anonymous key, sends `FIRST_OPEN` once with the Play Store
+ * install referrer, sends conversions, sends `APP_OPEN` when the app is opened and `SCREEN_VIEW` when a screen comes
+ * into view, and holds everything until the host app says what the person answered. It does not do taps, other
+ * automatically collected events, funnels or crash reporting, and it never will: those are capabilities that have to
+ * be kept working across every future Android release, and this SDK is deliberately not that.
  *
  * **It collects no advertising identifier and does no device fingerprinting.** Not the GAID, not a hardware id, not
  * a signature derived from the device. The install id is a random value with nothing of the device in it, so two
@@ -89,6 +90,10 @@ public object Trace {
 
     @Volatile
     private var gate: ConsentGate? = null
+
+    /** Watches the host app's activities for opens and screens. Registered by [initialise], removed by the tests. */
+    @Volatile
+    private var lifecycle: Lifecycle? = null
 
     /** The deadline in force. A field rather than the constant so the tests do not wait two and a half seconds. */
     internal var referrerDeadlineMillis: Long = REFERRER_DEADLINE_MILLIS
@@ -176,6 +181,24 @@ public object Trace {
             readReferrer = null
             gate.setConsent(analytics, marketing)
         }
+    }
+
+    /**
+     * Sends a screen view by [name], for a screen the SDK cannot name itself: Jetpack Compose, or one activity
+     * showing several screens. It also becomes the name of the activity on screen now, so that activity coming back
+     * from the background is not sent again under its class name.
+     *
+     * **Send only a name.** `Checkout`, not `Checkout for order 12345`: the server drops a name that holds an `@` or
+     * six digits in a row, and anything else you put in is stored. The same name twice in a row is sent once. A blank
+     * name sends nothing. It works whether or not `automaticScreens` is on, is held until consent is known like every
+     * event, returns at once and does no network work on the calling thread. Before [initialise] it does nothing.
+     */
+    @JvmStatic
+    public fun screen(name: String) {
+        val lifecycle = lifecycle ?: return TraceLog.warn(
+            "Trace.screen was called before Trace.initialise, so nothing was sent",
+        )
+        lifecycle.screen(name)
     }
 
     /**
@@ -293,6 +316,15 @@ public object Trace {
             // Queued while this lock is held, which is safe: the work below takes the gate's lock and never this
             // one. It has to be queued before this returns, so that a setConsent on the next line cannot overtake
             // the first open it is meant to release.
+            (application as? Application)?.let { app ->
+                val watching = Lifecycle(
+                    automaticScreens = config.automaticScreens,
+                    onOpen = { link -> record(application, newGate, EventType.APP_OPEN, link = link) },
+                    onScreen = { name -> record(application, newGate, EventType.SCREEN_VIEW, screenName = name) },
+                )
+                lifecycle = watching
+                app.registerActivityLifecycleCallbacks(watching)
+            }
             val fetch = fetchReferrer ?: InstallReferrer::fetch
             submit { sendFirstOpenIfNeeded(application, newGate, transport, fetch) }
             graceMillis?.let { millis ->
@@ -301,6 +333,37 @@ public object Trace {
                     endGrace()
                 }, "$THREAD_NAME-grace").apply { isDaemon = true }.start()
             }
+        }
+    }
+
+    // Called from the main thread by the lifecycle, or from any by Trace.screen. The time is taken here, as for a
+    // conversion, so an event queued behind the Play Store keeps the order it happened in.
+    private fun record(
+        context: Context,
+        gate: ConsentGate,
+        type: EventType,
+        link: OpeningLink? = null,
+        screenName: String? = null,
+    ) {
+        val at = Event.nowIso8601()
+        submit {
+            gate.record(
+                Event(
+                    type = type,
+                    anonUserKey = "",
+                    consentStatus = gate.state,
+                    timestamp = at,
+                    appVersion = appVersion(context),
+                    urlFull = link?.urlFull,
+                    utmSource = link?.utmSource,
+                    utmMedium = link?.utmMedium,
+                    utmCampaign = link?.utmCampaign,
+                    utmTerm = link?.utmTerm,
+                    utmContent = link?.utmContent,
+                    journeyRef = link?.journeyRef,
+                    screenName = screenName,
+                ),
+            )
         }
     }
 
@@ -456,6 +519,8 @@ public object Trace {
     internal fun resetForTest() {
         awaitIdle()
         synchronized(this) {
+            (appContext as? Application)?.let { app -> lifecycle?.let { app.unregisterActivityLifecycleCallbacks(it) } }
+            lifecycle = null
             appContext = null
             gate = null
             readReferrer = null

@@ -24,15 +24,20 @@ approved it. Add `hold` to keep a pull request back.
 
 ## The boundary, which is not negotiable
 
-The SDK does four things: persist an install scoped anonymous key, send `FIRST_OPEN` once with the install referrer,
-send conversions, and hold events until the consent state is known.
+The SDK does six things: persist an install scoped anonymous key, send `FIRST_OPEN` once with the install referrer,
+send conversions, send `APP_OPEN`, send `SCREEN_VIEW`, and hold events until the consent state is known. App opens
+and screen views were added on 19 October 2026 (0.3.0), by Dom's decision, and only those two kinds of automatic event.
 
 Hashed identifiers are out until a reviewed slice brings them back: Trace decided on 11 September 2026 not to match
 on a hashed email or customer id (`docs/CONSENT_REMEDIATION.md` item 11 in the `trace` repository), a hashed email is
 still personal data under UK and EU GDPR, and the customer privacy notice promises pseudonymised identifiers rather
 than names or emails.
 
-It does **not** do screen views, session tracking, automatically collected events, funnels or crash reporting.
+It does **not** do taps or other automatically collected events, session tracking of its own, funnels or crash
+reporting. An open is an event, not a session: the server decides what a session is. A screen is its name and nothing
+on it: never a view's text, a tap, or anything the person typed. `APP_OPEN` carries the opening link's query (a click
+id and the utm tags travel in it) with the fragment and `tref` removed, and `tref` as `journey_ref`; the Play referrer's
+`tref` is also sent as `journey_ref` on `FIRST_OPEN`. That is the only reading inside either string.
 
 ## Things the server cannot do for us
 
@@ -54,6 +59,9 @@ the SDK gets it wrong, which is why they are here rather than in a comment somew
   is not marked sent, so the next launch sends it again and the install is reported once the configuration is fixed. Any other failure still marks it sent: the server may have taken it.
 - **An install with no install id is refused, with a 400.** That is deliberate: the server will not invent an
   identity from a device signature, because that is fingerprinting. Always send the key.
+- **Send an `APP_OPEN` for the first activity on screen, not for `initialise`.** An open with a link and an open at
+  launch are one event: the first activity's intent may carry the link, and two opens would make two sessions on the
+  server. Opens and screens are held by the consent gate like every event.
 - **Expose the install id to the host app.** A person's access and erasure rights depend on them being able to find
   their own identifier, and the web route for that is browser settings, which an app user does not have. The
   customer's app has to be able to show it.

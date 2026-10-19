@@ -44,6 +44,44 @@ class EventTest {
     }
 
     @Test
+    fun `an app open carries its link, its campaign and its journey reference, as the server reads them`() {
+        val body = JSONObject(
+            Event(
+                type = EventType.APP_OPEN,
+                anonUserKey = key,
+                consentStatus = ConsentState.GRANTED,
+                urlFull = "myapp://shop?utm_source=a&gclid=g1",
+                utmSource = "a",
+                utmMedium = "b",
+                utmCampaign = "c",
+                utmTerm = "d",
+                utmContent = "e",
+                journeyRef = "ref_placeholder_1",
+            ).toJson(),
+        )
+
+        assertEquals("APP_OPEN", body.getString("event_type"))
+        assertEquals("app", body.getString("source_type"))
+        assertEquals(key, body.getString("anon_user_key"))
+        assertEquals("myapp://shop?utm_source=a&gclid=g1", body.getString("url_full"))
+        assertEquals("a", body.getString("utm_source"))
+        assertEquals("b", body.getString("utm_medium"))
+        assertEquals("c", body.getString("utm_campaign"))
+        assertEquals("d", body.getString("utm_term"))
+        assertEquals("e", body.getString("utm_content"))
+        assertEquals("ref_placeholder_1", body.getString("journey_ref"))
+    }
+
+    @Test
+    fun `an open and a screen view with nothing extra send none of the link or screen fields`() {
+        val open = JSONObject(Event(EventType.APP_OPEN, key, ConsentState.GRANTED).toJson())
+        for (name in listOf("url_full", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "journey_ref", "screen_name")) {
+            assertFalse("$name is left out", open.has(name))
+        }
+        assertEquals("Checkout", JSONObject(Event(EventType.SCREEN_VIEW, key, ConsentState.GRANTED, screenName = "Checkout").toJson()).getString("screen_name"))
+    }
+
+    @Test
     fun `a field with nothing in it is left out rather than sent as null`() {
         val body = JSONObject(firstOpen().toJson())
 

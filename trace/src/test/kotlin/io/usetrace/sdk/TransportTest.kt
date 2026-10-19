@@ -91,6 +91,10 @@ class TransportTest {
             // A conversion: the app's name for it, its value and its metadata. The SDK never fills in the two
             // conversion_ fields today; they are named so that starting to send them is still a change seen here.
             "event_name", "value", "metadata", "conversion_type_id", "conversion_value",
+            // An app open: the link that opened the app (query kept, fragment and tref removed), its campaign in
+            // five fields, and the journey reference the link carried. A screen view: the screen's name.
+            "url_full", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "journey_ref",
+            "screen_name",
             // The consent call: the two answers, and whether this is the install's first answer.
             "consent_analytics", "consent_marketing", "first_answer",
         )
@@ -104,6 +108,14 @@ class TransportTest {
                 conversionTypeId = "ct",
                 conversionValue = 1.0,
                 metadata = mapOf("plan" to "plus"),
+                urlFull = "myapp://x",
+                utmSource = "s",
+                utmMedium = "m",
+                utmCampaign = "c",
+                utmTerm = "t",
+                utmContent = "n",
+                journeyRef = "ref_placeholder_1",
+                screenName = "Checkout",
             ),
         )
         transport.sendConsent(key, analytics = true, marketing = false, firstAnswer = true)

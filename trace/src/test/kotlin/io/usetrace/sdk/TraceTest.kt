@@ -147,6 +147,31 @@ class TraceTest {
     }
 
     @Test
+    fun `a referrer carrying tref sends it as the first open's journey reference, and the referrer is still sent whole`() {
+        val withTref = "utm_source=website&utm_medium=link&tref=ref_placeholder_1"
+        val sender = RecordingSender(gated = true)
+        initialise(sender, referrer = withTref)
+
+        Trace.setConsent(analytics = true)
+        Trace.awaitIdle()
+
+        val firstOpen = sender.events.single()
+        assertEquals("ref_placeholder_1", firstOpen.journeyRef)
+        assertEquals(withTref, firstOpen.installReferrer)
+    }
+
+    @Test
+    fun `a referrer without tref sends no journey reference`() {
+        val sender = RecordingSender(gated = true)
+        initialise(sender, referrer = raw)
+
+        Trace.setConsent(analytics = true)
+        Trace.awaitIdle()
+
+        assertNull(sender.events.single().journeyRef)
+    }
+
+    @Test
     fun `on a gated site a yes reads the referrer, and the first open carries it`() {
         val sender = RecordingSender(gated = true)
         initialise(sender, referrer = raw)

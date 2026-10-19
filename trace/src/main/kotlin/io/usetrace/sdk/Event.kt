@@ -5,7 +5,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** The three event types this SDK sends. The server knows more; the SDK's boundary is these. */
+/** The event types this SDK sends. The server knows more; the SDK's boundary is these. */
 internal enum class EventType {
     /** The install. Sent once, ever, and the only app event that can carry a channel. */
     FIRST_OPEN,
@@ -15,6 +15,15 @@ internal enum class EventType {
 
     /** Any other conversion the host app names. */
     CUSTOM,
+
+    /**
+     * The app was opened: at launch, on return after 30 minutes away, or by a link. Carries the opening link's
+     * campaign when there was one.
+     */
+    APP_OPEN,
+
+    /** A screen came into view, by its name and nothing else about it. */
+    SCREEN_VIEW,
 }
 
 /**
@@ -32,7 +41,7 @@ internal enum class ConsentState {
 /**
  * One event, in the shape `POST /v1/event` takes.
  *
- * It is the whole payload and nothing else: no screen, no session, no device. `source_type`, `platform` and `store`
+ * It is the whole payload and nothing else: no session, no device, and for a screen only its name. `source_type`, `platform` and `store`
  * are not fields here because they are not variables: this SDK is an Android app on the Play Store and says so on
  * every event. The server infers an app from a `FIRST_OPEN` as a backstop, and this does not rely on the backstop.
  *
@@ -61,6 +70,17 @@ internal data class Event(
     val conversionTypeId: String? = null,
     val conversionValue: Double? = null,
     val metadata: Map<String, String> = emptyMap(),
+    /** An app open only: the link that opened the app, with its query, without its fragment and without `tref`. */
+    val urlFull: String? = null,
+    val utmSource: String? = null,
+    val utmMedium: String? = null,
+    val utmCampaign: String? = null,
+    val utmTerm: String? = null,
+    val utmContent: String? = null,
+    /** The website journey this one continues: the opening link's `tref`, or the install referrer's, if it had one. */
+    val journeyRef: String? = null,
+    /** A screen view only: the screen's name. */
+    val screenName: String? = null,
 ) {
 
     /** The request body for `POST /v1/event`. Fields with nothing in them are left out rather than sent as null. */
@@ -79,6 +99,14 @@ internal data class Event(
         "conversion_type_id" to conversionTypeId,
         "conversion_value" to conversionValue,
         "metadata" to metadata.ifEmpty { null },
+        "url_full" to urlFull,
+        "utm_source" to utmSource,
+        "utm_medium" to utmMedium,
+        "utm_campaign" to utmCampaign,
+        "utm_term" to utmTerm,
+        "utm_content" to utmContent,
+        "journey_ref" to journeyRef,
+        "screen_name" to screenName,
     )
 
     override fun toString(): String = "Event($type at $timestamp)"

@@ -2,7 +2,23 @@
 
 Each release is also a GitHub release, with its pull request's description as the notes.
 
-## 0.2.1, not yet released
+## 0.3.0, not yet released
+
+- App opens and screen views, decided by Dom on 19 October 2026. `APP_OPEN` is sent for the first activity on screen
+  after the process starts, when an activity comes back after 30 minutes or more away, and when an activity shows an
+  intent with data it has not shown before. It carries the opening link: `url_full` with its query kept and its
+  fragment and `tref` removed, the five `utm_` values as their own fields, and `tref` as `journey_ref`.
+- `SCREEN_VIEW` is sent when an activity comes on screen, named from its class (`OrderConfirmedActivity` is `Order
+  confirmed`). `Trace.screen(name)` sends one by name and renames the activity on screen now. The same screen twice
+  in a row is sent once. `TraceConfig(automaticScreens = false)` turns the automatic part off.
+- The Play referrer's `tref` is also sent as the first open's `journey_ref`.
+- Both are held until consent is known, like every event. The store declarations in the README gain the screens
+  viewed and the campaign on an opening link.
+- Past 100 held events the oldest goes, as before, but never the first open, which screens viewed behind an unanswered
+  banner would otherwise push out.
+- Taps are still not recorded.
+
+### Also in this release (0.2.1, never published on its own)
 
 - On a US or Other site the referrer is now read at the end of a five second grace period after `initialise`, behind
   every call the app made in that time, instead of when the site's answer came back. In 0.2.0 whether a stored refusal

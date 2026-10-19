@@ -2,15 +2,17 @@
 
 Install attribution and conversions for Android apps, for [Trace](https://usetrace.io).
 
-The SDK is deliberately small. It does four things and nothing else:
+The SDK is deliberately small. It does six things and nothing else:
 
 1. Persists an install scoped anonymous key.
 2. Sends `FIRST_OPEN` once, with the Play Store install referrer.
 3. Sends conversions.
-4. Holds events until the consent state is known, then flushes or discards them.
+4. Sends `APP_OPEN` when the app is opened.
+5. Sends `SCREEN_VIEW` when a screen comes into view.
+6. Holds events until the consent state is known, then flushes or discards them.
 
-It does not do screen views, session tracking, automatically collected events, funnels or crash reporting. Every
-capability it gains has to be maintained across Android releases forever, so adding one is a product decision.
+It does not do taps, other automatically collected events, funnels or crash reporting. Every capability it gains has
+to be maintained across Android releases forever, so adding one is a product decision.
 
 **It collects no advertising identifier and does no device fingerprinting.** No Google Advertising ID, no
 `AdvertisingIdClient`, no hardware identifier, no signature derived from the device. The install id is a random
@@ -42,7 +44,7 @@ new Android projects have already, add:
 
 ```kotlin
 dependencies {
-    implementation("io.usetrace:trace-sdk-android:0.2.1")
+    implementation("io.usetrace:trace-sdk-android:0.3.0")
 }
 ```
 
@@ -78,13 +80,14 @@ Call it in `onCreate` rather than later. The Play Store offers the install refer
 so a much later call, or a yes given after that, has no referrer to read (see "Before consent, by region"). Calling `initialise` a second time does nothing and
 says so in logcat: the install happened once.
 
-`TraceConfig` takes three things and has nothing else to configure:
+`TraceConfig` takes four things and has nothing else to configure:
 
 | Parameter | Default | What it is |
 | --- | --- | --- |
 | `apiKey` | required | The site's api key, sent as `x-trace-api-key`. |
 | `apiUrl` | `https://app.usetrace.io/api-proxy` | Where to send. Change it only for a self hosted deployment. |
 | `debugLogging` | `false` | Whether the SDK writes what it is doing to logcat under the tag `Trace`. |
+| `automaticScreens` | `true` | Whether each activity that comes on screen is sent as a screen view. Turn it off to name every screen yourself with `Trace.screen`. Opens are not affected. |
 
 `debugLogging` never writes an install id, a referrer or an event's contents, whatever it is set to: those are
 stripped where the line is written. It is safe to turn on in a release build, though there is little reason to.
@@ -171,6 +174,51 @@ all if the person first answers after it.
 
 The SDK does not store the consent answer. Your app does, and passes it to `setConsent` on every launch.
 
+## App opens
+
+Nothing to call. The SDK sends `APP_OPEN`:
+
+- for the first activity to come on screen after the process starts, which is a launch;
+- when an activity comes back to the foreground after 30 minutes or more away, which is Trace's session gap for the
+  website too;
+- when an activity shows an intent with data it has not shown before, which is a link opening the app.
+
+A launch by a link is one open, not two. The open carries the link: `url_full` is the link with its query kept, so a
+click id (`gclid`, `fbclid` and the rest) travels in it, its fragment dropped and any `tref` parameter removed; the
+five `utm_` values are also sent as fields of their own; and `tref`, which Trace's linked sites add to a link from
+your website into the app, is sent as `journey_ref`, which is what joins the app visit to the website one. An open
+without a link sends none of those, and Trace records it as direct.
+
+**Everything after the `?` in a link you open the app with is sent.** Do not put a token, an email address or anything
+else personal in the query of a link that opens your app: use a path or a short lived code your app exchanges. The
+fragment is never sent.
+
+The SDK sees the intent your activity reports through `getIntent()`. A link that arrives in `onNewIntent` is seen
+when you call `setIntent` with it, which is what the platform's own documentation advises. Without it that open is
+missed.
+
+On an install from the Play Store the referrer's `tref`, if it has one, is also sent as the first open's
+`journey_ref`. The referrer itself is still sent whole.
+
+## Screens
+
+```kotlin
+// Jetpack Compose, or one activity showing several screens.
+Trace.screen("Checkout")
+```
+
+By default each activity that comes on screen is sent as a `SCREEN_VIEW`, named from its class: a trailing
+`Activity` or `Fragment` is removed and camel case becomes words, so `OrderConfirmedActivity` is `Order confirmed`.
+`Trace.screen(name)` sends one by name, and renames the activity on screen now, so that activity coming back is not
+sent again under its class name. The same screen twice in a row is sent once, and each new open starts the screens
+again. `TraceConfig(automaticScreens = false)` turns the automatic part off; `Trace.screen` works either way.
+
+**Only the name is sent**, never anything on the screen. Do not put an id or an email in a name: Trace drops a name
+with an `@` or six digits in a row in it, and keeps the rest of what you send, up to 100 characters. Fragments are not
+named by the SDK, because it has no dependency on them: call `Trace.screen` for one.
+
+Opens and screens are held until `setConsent`, with the first open and conversions, and sent oldest first after a yes.
+
 ## Sending a conversion
 
 ```kotlin
@@ -229,7 +277,8 @@ also asks Trace whether the site is consent gated, which carries nothing about t
 | Sent | Where it comes from |
 | --- | --- |
 | The install id, a random value minted on the grant | `InstallId.kt` |
-| What happened: a first open, a purchase or another conversion, and when | `Event.kt`, `Trace.kt` |
+| What happened: a first open, an app open, a screen view, a purchase or another conversion, and when | `Event.kt`, `Trace.kt`, `Lifecycle.kt` |
+| For an app open: the link that opened the app, with its query (a click id and the campaign among them) and without its fragment, the campaign again in `utm_` fields, and the website journey reference from the link. For a screen view: the screen's name, from the activity's class or from `Trace.screen`. Nothing on the screen | `Lifecycle.kt`, `Event.kt` |
 | The Play Store install referrer, with the first open only: the campaign text the Play Store recorded for the install | `InstallReferrer.kt`, `Trace.kt` |
 | The consent answers, with the install id, that this is Android and whether this is the install's first answer, and the consent state of each event | `Transport.kt`, `ConsentGate.kt` |
 | Your app's version, and that this is an Android app from Google Play | `Trace.kt`, `Event.kt` |
@@ -239,7 +288,7 @@ also asks Trace whether the site is consent gated, which carries nothing about t
 The install referrer is read from the Play Store on the device, on a UK or EU site only after a yes and elsewhere at
 the first launch unless the person refused, and held in memory with the first open; it leaves the device only with
 that first open, after a grant. It can carry an ad click id, which Trace
-removes before it stores the install.
+removes before it stores the install. Its `tref`, when it has one, is also sent as `journey_ref`.
 
 Like any request, it reaches Trace from the device's IP address. Trace uses that to apply rate limits and the
 site's excluded IP list, and does not store it.
@@ -264,7 +313,7 @@ anything more being sent, but does not by itself delete what was already sent.
 | Data type | What the SDK sends | Collected | Shared | Purposes |
 | --- | --- | --- | --- | --- |
 | Device or other IDs | The install id | Yes | No | Analytics, Advertising or marketing |
-| App activity: App interactions | The first open with its install referrer, each conversion with its name and metadata, and a refusal reported with no identifier | Yes | No | Analytics, Advertising or marketing |
+| App activity: App interactions | The first open with its install referrer, each app open with the campaign on the link that opened the app, each screen viewed by its name, each conversion with its name and metadata, and a refusal reported with no identifier | Yes | No | Analytics, Advertising or marketing |
 | Financial info: Purchase history | A conversion's value and currency, and a conversion named `purchase` | Yes | No | Analytics, Advertising or marketing |
 
 Leave out Purchase history only if your app never passes a value and never records `purchase`.

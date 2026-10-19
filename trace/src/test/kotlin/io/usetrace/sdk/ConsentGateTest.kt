@@ -313,6 +313,20 @@ class ConsentGateTest {
     }
 
     @Test
+    fun `screens viewed while the banner is open never push the first open out of the queue`() {
+        val sender = RecordingSender()
+        val gate = gate(sender)
+
+        gate.record(event("install", EventType.FIRST_OPEN))
+        repeat(150) { gate.record(event("screen $it", EventType.SCREEN_VIEW)) }
+        gate.setConsent(analytics = true, marketing = false)
+
+        assertEquals(100, sender.events.size)
+        assertEquals(EventType.FIRST_OPEN, sender.events.first().type)
+        assertEquals("screen 149", sender.events.last().eventName)
+    }
+
+    @Test
     fun `a dropped event is logged, and the line carries no identity`() {
         val lines = mutableListOf<String>()
         TraceLog.debugLogging = true

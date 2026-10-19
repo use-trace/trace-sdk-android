@@ -15,6 +15,7 @@ public final class io/usetrace/sdk/Trace {
 	public static synthetic fun conversion$default (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
 	public static final fun getInstallId ()Ljava/lang/String;
 	public static final fun initialise (Landroid/content/Context;Lio/usetrace/sdk/TraceConfig;)V
+	public static final fun screen (Ljava/lang/String;)V
 	public static final fun setConsent (Z)V
 	public static final fun setConsent (ZZ)V
 	public static synthetic fun setConsent$default (ZZILjava/lang/Object;)V
@@ -24,9 +25,11 @@ public final class io/usetrace/sdk/TraceConfig {
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getApiKey ()Ljava/lang/String;
 	public final fun getApiUrl ()Ljava/lang/String;
+	public final fun getAutomaticScreens ()Z
 	public final fun getDebugLogging ()Z
 	public fun toString ()Ljava/lang/String;
 }

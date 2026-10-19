@@ -63,7 +63,11 @@ internal class ConsentGate(
      */
     internal fun fillReferrer(referrer: String?): Unit = synchronized(this) {
         val at = held.indexOfFirst { it.type == EventType.FIRST_OPEN }
-        if (at >= 0) held[at] = held[at].copy(installReferrer = referrer)
+        // The referrer is sent whole, and its `tref`, the website journey the install came from, is also sent as the
+        // first open's journey reference. This is the one place the SDK reads inside the referrer.
+        if (at >= 0) {
+            held[at] = held[at].copy(installReferrer = referrer, journeyRef = referrer?.let { OpeningLink.queryParam(it, "tref") })
+        }
     }
 
     /**
@@ -149,7 +153,12 @@ internal class ConsentGate(
         held.add(event)
         if (held.size > MAX_HELD) {
             val dropped = held.size - MAX_HELD
-            repeat(dropped) { held.removeAt(0) }
+            // Never the first open: it is the install, it is sent once ever, and a person looking at a banner can view
+            // more than 100 screens. Screens and opens are plentiful and the install is not.
+            repeat(dropped) {
+                val at = held.indexOfFirst { it.type != EventType.FIRST_OPEN }
+                if (at >= 0) held.removeAt(at)
+            }
             // A banner nobody ever answers must not grow the queue without limit, and when something has to go it is
             // the oldest: the newest conversions are the ones still worth sending.
             TraceLog.log("the held queue is full at $MAX_HELD, dropped the $dropped oldest held event(s)")

@@ -1,7 +1,8 @@
 package io.usetrace.sdk
 
 /**
- * What [Trace.initialise] needs: the site's api key, where to send to, and whether to say anything while it works.
+ * What [Trace.initialise] needs: the site's api key, where to send to, whether to say anything while it works, and
+ * whether screens are named automatically.
  *
  * There is nothing else to configure. No sampling, no batching interval, no endpoint overrides, no opt in flags: a
  * setting is a promise to keep it working forever, and every one of those would be a way for two installs of the
@@ -36,8 +37,15 @@ public class TraceConfig @JvmOverloads constructor(
      * though there is no reason to.
      */
     public val debugLogging: Boolean = false,
+    /**
+     * Whether each activity that comes on screen is sent as a `SCREEN_VIEW`, named from its class: a trailing
+     * `Activity` or `Fragment` is removed and camel case becomes words, so `OrderConfirmedActivity` is
+     * `Order confirmed`. On by default. Turn it off if your screens are not activities, or if you would rather name
+     * every one yourself with [Trace.screen], which works either way. App opens are not affected.
+     */
+    public val automaticScreens: Boolean = true,
 ) {
 
     /** The url and the flag. Never the api key, which is the whole reason this is written out by hand. */
-    override fun toString(): String = "TraceConfig(apiUrl=$apiUrl, debugLogging=$debugLogging)"
+    override fun toString(): String = "TraceConfig(apiUrl=$apiUrl, debugLogging=$debugLogging, automaticScreens=$automaticScreens)"
 }

@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 /** The event types this SDK sends. The server knows more; the SDK's boundary is these. */
 internal enum class EventType {
-    /** The install. Sent once, ever, and the only app event that can carry a channel. */
+    /** The install. Sent once, ever, and the one that carries the Play install referrer. */
     FIRST_OPEN,
 
     /** A purchase conversion. */

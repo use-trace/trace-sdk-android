@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -19,9 +20,19 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
-class OrderConfirmedActivity : Activity()
+/** An activity whose referrer and task root answers the test sets, which Robolectric has no switch for. */
+open class TestActivity : Activity() {
+    var fakeReferrer: Uri? = null
+    var fakeTaskRoot: Boolean = false
 
-class OtherScreenActivity : Activity()
+    override fun getReferrer(): Uri? = fakeReferrer
+
+    override fun isTaskRoot(): Boolean = fakeTaskRoot
+}
+
+class OrderConfirmedActivity : TestActivity()
+
+class OtherScreenActivity : TestActivity()
 
 /**
  * App opens and screen views, driven by real activity lifecycles under Robolectric. What the tests read is what the
@@ -91,10 +102,31 @@ class LifecycleTest {
         Trace.awaitIdle()
     }
 
-    private fun <T : Activity> resume(type: Class<T>, link: String? = null): ActivityController<T> {
-        val intent = Intent(context, type).apply { if (link != null) data = Uri.parse(link) }
-        return Robolectric.buildActivity(type, intent).setup()
+    /**
+     * An activity on screen. A [link] is by default what a browser or launcher does: the root of its task, started with
+     * `ACTION_VIEW`, which is a link on every Android version. [referrer] and [taskRoot] say otherwise.
+     */
+    private fun <T : TestActivity> resume(
+        type: Class<T>,
+        link: String? = null,
+        referrer: Uri? = null,
+        taskRoot: Boolean = link != null,
+    ): ActivityController<T> {
+        val intent = Intent(context, type).apply {
+            if (link != null) {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(link)
+            }
+        }
+        val controller = Robolectric.buildActivity(type, intent)
+        controller.get().fakeReferrer = referrer
+        controller.get().fakeTaskRoot = taskRoot
+        return controller.setup()
     }
+
+    private fun opens() = sender.events.filter { it.type == EventType.APP_OPEN }
+
+    private val ownApp: Uri get() = Uri.parse("android-app://${context.packageName}")
 
     private fun away(controller: ActivityController<*>, minutes: Long) {
         controller.pause()
@@ -195,9 +227,10 @@ class LifecycleTest {
     @Test
     fun `a new link into a running app is an open with its link, once`() {
         start()
-        val activity = resume(OrderConfirmedActivity::class.java)
+        val activity = resume(OrderConfirmedActivity::class.java, taskRoot = true)
 
         activity.get().intent = Intent(context, OrderConfirmedActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
             data = Uri.parse("myapp://deep?utm_campaign=push&tref=ref_placeholder_2")
         }
         activity.pause().resume()
@@ -209,6 +242,100 @@ class LifecycleTest {
         assertEquals("push", opens[1].utmCampaign)
         assertEquals("ref_placeholder_2", opens[1].journeyRef)
         assertEquals("myapp://deep?utm_campaign=push", opens[1].urlFull)
+    }
+
+    // An app that routes inside itself with data intents (ACTION_VIEW on its own scheme) is one session, not two.
+    @Test
+    // The referrer is Android 5.1 and later; the suite runs at 21 and 35, so these run at 35.
+    @Config(sdk = [35])
+    fun `the app's own startActivity with data is not a link, so there is no second open`() {
+        start()
+        resume(OrderConfirmedActivity::class.java)
+
+        resume(OtherScreenActivity::class.java, "myapp://item/5?utm_source=internal", referrer = ownApp, taskRoot = false)
+        Trace.awaitIdle()
+
+        assertEquals(1, opens().size)
+        assertNull(opens().single().urlFull)
+    }
+
+    @Test
+    fun `on Android 5_0, where the referrer is not available, a data intent that is not the task root is not a link`() {
+        start()
+        resume(OrderConfirmedActivity::class.java)
+
+        resume(OtherScreenActivity::class.java, "myapp://item/5", taskRoot = false)
+        Trace.awaitIdle()
+
+        assertEquals(1, opens().size)
+    }
+
+    @Test
+    // The referrer is Android 5.1 and later; the suite runs at 21 and 35, so these run at 35.
+    @Config(sdk = [35])
+    fun `a link from another app, a browser say, is an open with its link even when not the task root`() {
+        start()
+        resume(OrderConfirmedActivity::class.java)
+
+        resume(
+            OtherScreenActivity::class.java,
+            "https://example.test/item/5?utm_source=ad&gclid=gclid_placeholder_1",
+            referrer = Uri.parse("android-app://com.android.chrome"),
+            taskRoot = false,
+        )
+        resume(
+            OrderConfirmedActivity::class.java,
+            "https://example.test/other?utm_source=web",
+            referrer = Uri.parse("https://www.example.test/page"),
+            taskRoot = false,
+        )
+        Trace.awaitIdle()
+
+        assertEquals(
+            listOf(null, "https://example.test/item/5?utm_source=ad&gclid=gclid_placeholder_1", "https://example.test/other?utm_source=web"),
+            opens().map { it.urlFull },
+        )
+    }
+
+    @Test
+    fun `the task root started with VIEW is a link, with any other action it is not, and a non root with none is not`() {
+        start()
+        resume(OrderConfirmedActivity::class.java, "myapp://a?utm_source=one")
+        val notView = Robolectric.buildActivity(
+            OtherScreenActivity::class.java,
+            Intent(context, OtherScreenActivity::class.java).apply {
+                action = Intent.ACTION_SEND
+                data = Uri.parse("myapp://b?utm_source=two")
+            },
+        )
+        notView.get().fakeTaskRoot = true
+        notView.setup()
+        Trace.awaitIdle()
+
+        assertEquals(listOf("one"), opens().map { it.utmSource })
+    }
+
+    @Test
+    // The referrer is Android 5.1 and later; the suite runs at 21 and 35, so these run at 35.
+    @Config(sdk = [35])
+    fun `a content or file uri is never a link, and its path is never sent`() {
+        start()
+
+        resume(
+            OrderConfirmedActivity::class.java,
+            "content://media/external/images/media/not_a_real_file_name.jpg",
+            referrer = Uri.parse("android-app://com.android.chrome"),
+            taskRoot = true,
+        )
+        resume(
+            OtherScreenActivity::class.java,
+            "FILE:///sdcard/Download/not_a_real_file_name.pdf",
+            referrer = Uri.parse("android-app://com.android.chrome"),
+            taskRoot = true,
+        )
+        Trace.awaitIdle()
+
+        assertEquals("only the launch open, bare", listOf<String?>(null), opens().map { it.urlFull })
     }
 
     @Test

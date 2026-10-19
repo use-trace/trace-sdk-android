@@ -181,7 +181,11 @@ Nothing to call. The SDK sends `APP_OPEN`:
 - for the first activity to come on screen after the process starts, which is a launch;
 - when an activity comes back to the foreground after 30 minutes or more away, which is Trace's session gap for the
   website too;
-- when an activity shows an intent with data it has not shown before, which is a link opening the app.
+- when an activity shows a link it has not shown before: an intent with data that came from outside your app, from
+  a browser, another app or a notification. Your own `startActivity` with data is not a link, so routing inside the
+  app sends no second open, and a `content://` or `file://` address never is one, because it names a document.
+  "From outside" is `Activity.getReferrer()` naming something other than your app (Android 5.1 and later), or the
+  activity being the root of its task and started with `ACTION_VIEW`; on Android 5.0 only the second can tell.
 
 A launch by a link is one open, not two. The open carries the link: `url_full` is the link's scheme, host and path
 with only its campaign parameters (the five `utm_` tags and the click ids `gclid`, `gbraid`, `wbraid`, `fbclid`,
@@ -192,6 +196,9 @@ without a link sends none of those, and Trace records it as direct.
 
 Only the campaign parameters leave the device: every other parameter of the link, its fragment and any user name and
 password in it are dropped on the device before anything is held or sent.
+
+The path of the link is sent in full, so do not put a secret in a link's path (`myapp://verify/<token>`): use a short
+lived code your app exchanges.
 
 The SDK sees the intent your activity reports through `getIntent()`. A link that arrives in `onNewIntent` is seen
 when you call `setIntent` with it, which is what the platform's own documentation advises. Without it that open is

@@ -3,6 +3,7 @@ package io.usetrace.sdk
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import java.lang.ref.WeakReference
@@ -111,11 +112,16 @@ internal object ScreenName {
  * an activity's class name, and the data of the intent that started it, and nothing on the screen.
  *
  * **An open** is sent on the first activity to come on screen in a process (the launch), when an activity comes back
- * after [AWAY_MILLIS] away (the website's session gap), and when an activity shows an intent with data it has not
- * shown before (a link). One resume sends at most one open, with the link if there was one. An intent is told apart
- * by identity, so turning the screen over, or going from one activity to another and back, is not a new link. A link
- * that arrives through `onNewIntent` is seen when the app calls `setIntent` with it, which is what `getIntent`
- * returns: an app that does not cannot be seen.
+ * after [AWAY_MILLIS] away (the website's session gap), and when an activity shows a link it has not shown before.
+ * One resume sends at most one open, with the link if there was one.
+ *
+ * **A link** is an intent's data that came from outside the app: `Activity.getReferrer` (Android 5.1 and later) names
+ * something other than the app's own package, or the activity is the root of its task and was started with
+ * `ACTION_VIEW`. The app's own `startActivity` with data is not a link, so internal routing sends no second open, and
+ * a `content` or `file` URI never is one: it names a document, and its path can be a person's file name. An intent is
+ * counted once, by identity, so turning the screen over, or going from one activity to another and back, is not a new
+ * link. A link that arrives through `onNewIntent` is seen when the app calls `setIntent` with it, which is what
+ * `getIntent` returns: an app that does not cannot be seen.
  *
  * **A screen** is sent on resume, named from the class, unless it is the one sent last. A new open forgets the last
  * one, so each session begins with its screen. [screen] sends a name given by the app, and renames the activity on
@@ -145,7 +151,7 @@ internal class Lifecycle(
         resumed = WeakReference(activity)
         val intent = activity.intent
         val data = intent?.data?.toString()
-        val newLink = data != null && linksSeen.add(intent)
+        val newLink = data != null && isOpeningLink(activity, intent) && linksSeen.add(intent)
         val awayFor = pausedAt?.let { now() - it } ?: 0L
         pausedAt = null
 
@@ -162,6 +168,16 @@ internal class Lifecycle(
     @Synchronized
     override fun onActivityPaused(activity: Activity) {
         pausedAt = now()
+    }
+
+    private fun isOpeningLink(activity: Activity, intent: Intent): Boolean {
+        val scheme = intent.data?.scheme?.lowercase() ?: return false
+        if (scheme == "content" || scheme == "file") return false
+        // Android 5.1 and later say who started the activity. Before it, only the task root rule below can tell.
+        val referrer = if (Build.VERSION.SDK_INT >= 22) runCatching { activity.referrer }.getOrNull() else null
+        val fromOutside = referrer != null &&
+            !(referrer.scheme == "android-app" && referrer.host == activity.packageName)
+        return fromOutside || (activity.isTaskRoot && intent.action == Intent.ACTION_VIEW)
     }
 
     /** A screen named by the app. It also becomes the name of the activity on screen now, if there is one. */

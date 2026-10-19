@@ -154,9 +154,11 @@ internal class ConsentGate(
         if (held.size > MAX_HELD) {
             val dropped = held.size - MAX_HELD
             // Never the first open: it is the install, it is sent once ever, and a person looking at a banner can view
-            // more than 100 screens. Screens and opens are plentiful and the install is not.
+            // more than 100 screens. Screens go before anything else, then the oldest: a screen is worth less than a
+            // conversion, and the install is worth more than either.
             repeat(dropped) {
-                val at = held.indexOfFirst { it.type != EventType.FIRST_OPEN }
+                val at = held.indexOfFirst { it.type == EventType.SCREEN_VIEW }
+                    .takeIf { it >= 0 } ?: held.indexOfFirst { it.type != EventType.FIRST_OPEN }
                 if (at >= 0) held.removeAt(at)
             }
             // A banner nobody ever answers must not grow the queue without limit, and when something has to go it is

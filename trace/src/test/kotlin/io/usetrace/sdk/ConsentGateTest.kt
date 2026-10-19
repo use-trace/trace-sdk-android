@@ -327,6 +327,25 @@ class ConsentGateTest {
     }
 
     @Test
+    fun `a full queue drops screens before it drops a conversion`() {
+        val sender = RecordingSender()
+        val gate = gate(sender)
+
+        gate.record(event("install", EventType.FIRST_OPEN))
+        gate.record(event("purchase", EventType.PURCHASE))
+        repeat(120) { gate.record(event("screen $it", EventType.SCREEN_VIEW)) }
+        gate.record(event("signup"))
+        gate.setConsent(analytics = true, marketing = false)
+
+        assertEquals(100, sender.events.size)
+        val names = sender.events.map { it.eventName }
+        assertTrue("the install is kept", EventType.FIRST_OPEN == sender.events.first().type)
+        assertTrue("the old conversion is kept", "purchase" in names)
+        assertTrue("the newest conversion is kept", "signup" in names)
+        assertEquals("the oldest screens went", false, "screen 0" in names)
+    }
+
+    @Test
     fun `a dropped event is logged, and the line carries no identity`() {
         val lines = mutableListOf<String>()
         TraceLog.debugLogging = true

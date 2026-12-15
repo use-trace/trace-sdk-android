@@ -646,9 +646,20 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # #856, 13 December 2026: a fix was pushed while CI's failure on the older commit was still being handed to the
+      # fixer, which found nothing to change, and the loop stopped for a person. A newer commit's own CI decides.
+      - name: Stand down when the branch has moved on
+        id: moved
+        if: steps.pre.outputs.ready == 'true' && steps.switch.outputs.enabled != 'false'
+        run: |
+          now=$(git ls-remote --heads origin "$BRANCH" | cut -f1)
+          if [ -n "$now" ] && [ "$now" != "$SHA" ]; then
+            echo "The branch moved on to ${now:0:7} since CI ran on ${SHA:0:7}; that commit's CI decides the next round."
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Fix
         id: claude
-        if: steps.pre.outputs.ready == 'true' && steps.switch.outputs.enabled != 'false'
+        if: steps.pre.outputs.ready == 'true' && steps.switch.outputs.enabled != 'false' && steps.moved.outputs.moved != 'true'
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
         env:
@@ -683,7 +694,7 @@ jobs:
             --max-turns 60
             --allowedTools "${{ env.FIX_TOOLS }},Bash(gh run view:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Read,Edit,Write,Glob,Grep"
       - name: Stop the loop when the fix pushed nothing
-        if: always() && steps.pre.outputs.ready == 'true' && steps.switch.outputs.enabled != 'false'
+        if: always() && steps.pre.outputs.ready == 'true' && steps.switch.outputs.enabled != 'false' && steps.moved.outputs.moved != 'true'
         run: |
           # Only the fixer's own commit counts. The branch updater can move the branch while the fixer works, which made
           # the old head comparison pass after a rejected push; merge the branch in and push again once when that happens.
@@ -700,6 +711,9 @@ jobs:
             if git merge-base --is-ancestor "$local" "origin/$BRANCH"; then echo "The fix is on the branch; CI starts the next round."; exit 0; fi
             what="the fixer's commit could not be pushed to the branch"
           else
+            # Someone else's commit can land while the fixer works: then that commit's CI decides, and nobody is blamed.
+            now=$(git ls-remote --heads origin "$BRANCH" | cut -f1)
+            if [ -n "$now" ] && [ "$now" != "$SHA" ]; then echo "The branch moved on to ${now:0:7} while the fixer worked; that commit's CI decides the next round."; exit 0; fi
             what="the fixer finished without committing a change"
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=failure -f context="$GATE" -f description="Round $ROUND: the fix is not on the branch" -f target_url="$RUN_URL" > /dev/null
